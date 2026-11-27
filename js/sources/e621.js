@@ -13,6 +13,7 @@ const NOT_REALLY_ARTISTS = new Set([
 ]);
 
 const SORTS = [
+  { id: 'default', label: 'Site default (like e621)', tag: '' },
   { id: 'random',  label: 'Random',               tag: 'order:random' },
   { id: 'scatter', label: 'Random (spread out)',  tag: 'order:id_desc' },
   { id: 'new',     label: 'Newest',               tag: 'order:id_desc' },
@@ -74,7 +75,7 @@ function buildQuery({ tags, blacklist, ratings, sort, seed, minScore, idBefore }
     wantsRandom = has(/^order:random$/);
   } else {
     const s = SORTS.find((x) => x.id === sort) || SORTS[0];
-    fixed.push(s.tag);
+    if (s.tag) fixed.push(s.tag);   // "Site default" has no tag, so nothing is added
     wantsRandom = s.id === 'random';
   }
   // A "seed" makes random order consistent across pages, so no repeats
