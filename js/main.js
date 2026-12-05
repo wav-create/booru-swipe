@@ -8,7 +8,7 @@ import { SOURCES } from './sources/index.js';
 import { Feed } from './feed.js';
 import { $, esc, parseList, parseBlacklist, matchesBlacklist, formatTime } from './util.js';
 import { DISCOVER_IGNORE_TAGS } from './config.js';
-import { Beat } from './beat.js';
+import { Beat, drawCurve } from './beat.js';
 
 const src = () => SOURCES[settings.source] || SOURCES.e621;
 
@@ -31,11 +31,18 @@ const feed = new Feed($('feed'), {
   onDoubleTap,
   onUnlock: () => { $('sound-hint').hidden = true; },
 });
+
+// ---------------------------------------------------------------- beat bar (optional)
 const beat = new Beat(() => settings);
 function updateBeatUI() {
   $('btn-beat').hidden = !settings.beatOn;
   $('btn-beat').classList.toggle('paused', beat.reasons.has('user'));
 }
+function refreshBeatForm() {
+  $('beat-k-val').textContent = Number(settings.beatK).toFixed(1);
+  drawCurve($('beat-curve'), settings);
+}
+
 function onCurrentChange(post) {
   $('info-artist').textContent = post.artists && post.artists.length
     ? post.artists.slice(0, 2).join(', ') : 'unknown artist';
@@ -352,12 +359,13 @@ const PANELS = ['panel-search', 'panel-settings', 'panel-favs', 'panel-history',
 let openId = null;
 const RENDER = {
   'panel-search': () => { fillSearchForm(); renderPresets(); },
+  'panel-settings': refreshBeatForm,
   'panel-favs': renderFavs,
   'panel-history': renderHistory,
   'panel-tags': renderTags,
 };
 function openPanel(id) {
-  beat.suspend('panel', true);
+  beat.suspend('panel', true);                         // the beat bar pauses while a panel is open
   PANELS.forEach((p) => { $(p).hidden = p !== id; });
   $(id).scrollTop = 0;
   if (!openId) history.pushState({ panel: id }, '');   // so the phone's Back button closes the panel
@@ -462,28 +470,34 @@ bind('set-user', 'username');
 bind('set-key', 'apiKey');
 bind('set-sync', 'syncFavorites', 'checkbox');
 bind('set-proxy', 'proxyUrl');
+
+// Beat bar settings
 bind('set-beat-on', 'beatOn', 'checkbox');
-bind('set-beat-start', 'beatStart', 'number');
-bind('set-beat-end', 'beatEnd', 'number');
-bind('set-beat-ramp-min', 'beatRampMin', 'number');
-bind('set-beat-ramp', 'beatRamp');
+bind('set-beat-minutes', 'beatMinutes', 'number');
+bind('set-beat-pace-start', 'beatPaceStart', 'number');
+bind('set-beat-pace-end', 'beatPaceEnd', 'number');
+bind('set-beat-k', 'beatK', 'number');
 bind('set-beat-travel', 'beatTravel', 'number');
 bind('set-beat-pos', 'beatPos');
 bind('set-beat-size', 'beatSize', 'number');
-bind('set-beat-flash', 'beatFlash', 'number');
+bind('set-beat-color', 'beatColor');
+bind('set-beat-glow', 'beatGlow', 'number');
 bind('set-beat-vibrate', 'beatVibrate', 'checkbox');
+bind('set-beat-readout', 'beatReadout', 'checkbox');
 bind('set-beat-reset', 'beatResetOnSearch', 'checkbox');
-['set-beat-on', 'set-beat-start', 'set-beat-end', 'set-beat-ramp-min', 'set-beat-ramp',
- 'set-beat-travel', 'set-beat-pos', 'set-beat-size', 'set-beat-flash', 'set-beat-vibrate']
-  .forEach((id) => $(id).addEventListener('input', () => { beat.apply(); updateBeatUI(); }));
+['set-beat-on', 'set-beat-minutes', 'set-beat-pace-start', 'set-beat-pace-end', 'set-beat-k',
+ 'set-beat-travel', 'set-beat-pos', 'set-beat-size', 'set-beat-color', 'set-beat-glow',
+ 'set-beat-vibrate', 'set-beat-readout']
+  .forEach((id) => $(id).addEventListener('input', () => { beat.apply(); updateBeatUI(); refreshBeatForm(); }));
 $('btn-beat').addEventListener('click', () => {
   const paused = beat.toggleUser();
   updateBeatUI();
   toast(paused ? 'Beat paused' : 'Beat running');
 });
 $('btn-beat-restart').addEventListener('click', () => {
-  beat.restartNow(); updateBeatUI(); toast('Ramp restarted');
+  beat.restartNow(); updateBeatUI(); toast('Session restarted');
 });
+
 $('set-loop').addEventListener('input', updateAudioUI);
 $('set-speed').addEventListener('input', () => { feed.applySpeedCurrent(); updateAudioUI(); });
 $('set-source').addEventListener('input', () => {
@@ -495,7 +509,9 @@ $('btn-clear-history').addEventListener('click', () => {
 });
 $('btn-reset').addEventListener('click', () => {
   if (!confirm('Reset all settings to the defaults? (Favorites and saved searches are kept.)')) return;
-    resetSettings(); syncSettingsForm(); updateAudioUI(); beat.apply(); updateBeatUI(); toast('Settings reset');
+  resetSettings(); syncSettingsForm(); updateAudioUI();
+  beat.apply(); updateBeatUI(); refreshBeatForm();
+  toast('Settings reset');
 });
 
 // Credits tag finder: asks the site what tags really exist
@@ -575,6 +591,7 @@ updateAudioUI();
 $('sound-hint').hidden = settings.muted;
 beat.apply();
 updateBeatUI();
+refreshBeatForm();
 startSearch();
 
 if ('serviceWorker' in navigator) {
