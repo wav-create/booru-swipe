@@ -166,7 +166,38 @@
     <label class="check"><input type="checkbox" id="set-sync"> Also add favorites to my site account (needs username + API key)</label>
     <label for="set-proxy">Proxy URL (only if direct requests fail)</label>
     <input id="set-proxy" type="url" autocapitalize="off" autocomplete="off" placeholder="https://something.workers.dev/">
-
+    <h3>Beat bar</h3>
+    <label class="check"><input type="checkbox" id="set-beat-on"> Show the beat bar (hearts come in from both sides and meet in the middle)</label>
+    <label for="set-beat-start">Seconds between hearts at the start</label>
+    <input id="set-beat-start" type="number" inputmode="decimal" min="0.25" step="0.25">
+    <label for="set-beat-end">Seconds between hearts when fully ramped up</label>
+    <input id="set-beat-end" type="number" inputmode="decimal" min="0.25" step="0.25">
+    <label for="set-beat-ramp-min">Minutes to ramp from the start speed to the end speed</label>
+    <input id="set-beat-ramp-min" type="number" inputmode="decimal" min="0.1" step="0.5">
+    <label for="set-beat-ramp">Ramp style</label>
+    <select id="set-beat-ramp">
+      <option value="even">Even (steady speed-up)</option>
+      <option value="late">Gentle start, faster later</option>
+      <option value="early">Fast start, gentle later</option>
+    </select>
+    <label for="set-beat-travel">Seconds a heart takes to reach the middle</label>
+    <input id="set-beat-travel" type="number" inputmode="decimal" min="0.3" max="10" step="0.1">
+    <label for="set-beat-pos">Bar position</label>
+    <select id="set-beat-pos">
+      <option value="top">Top</option><option value="mid">Middle</option><option value="bottom">Bottom</option>
+    </select>
+    <label for="set-beat-size">Heart size</label>
+    <select id="set-beat-size">
+      <option value="24">Small</option><option value="34">Medium</option><option value="48">Large</option>
+    </select>
+    <label for="set-beat-flash">Flash when the hearts meet</label>
+    <select id="set-beat-flash">
+      <option value="0">Off</option><option value="12">Soft</option><option value="25">Medium</option><option value="45">Strong</option>
+    </select>
+    <label class="check"><input type="checkbox" id="set-beat-vibrate"> Vibrate when the hearts meet</label>
+    <label class="check"><input type="checkbox" id="set-beat-reset"> Restart the ramp every time I start a new search</label>
+    <div class="row"><button id="btn-beat-restart" class="btn">Restart the ramp now</button></div>
+    <p class="muted">Numbers are seconds between hearts: 10 means one heart every 10 seconds, 0.5 means two per second. While this is on, a 💓 button on the right pauses and resumes it.</p>
     <h3>Data</h3>
     <div class="row">
       <button id="btn-clear-history" class="btn">Clear history</button>
