@@ -25,16 +25,20 @@ export const DEFAULT_SETTINGS = {
   syncFavorites: false,
   proxyUrl: '',
   pageSize: 30,         // posts fetched per request (the site allows up to 320)
-  beatOn: false,          // the beat bar (hearts meeting in the middle) is OFF by default
-  beatStart: 10,          // seconds between hearts at the start
-  beatEnd: 1,             // seconds between hearts once fully ramped up
-  beatRampMin: 3,         // minutes to go from the start speed to the end speed
-  beatRamp: 'even',       // 'even', 'late' (gentle start) or 'early' (fast start)
-  beatTravel: 2,          // seconds a heart takes to reach the middle
+
+  // ----- Beat bar (OFF by default) -----
+  beatOn: false,          // show the beat bar
+  beatMinutes: 60,        // minutes to go from the start pace to the end pace
+  beatPaceStart: 0.25,    // strokes (heart pairs) per second at the start
+  beatPaceEnd: 5,         // strokes per second at the end
+  beatK: 8,               // curve factor: 0 = straight line, higher = sharper S-curve
+  beatTravel: 1.2,        // seconds a heart takes to reach the middle
   beatPos: 'top',         // 'top', 'mid' or 'bottom'
   beatSize: 34,           // heart size in pixels
-  beatFlash: 25,          // flash strength in percent (0 = off)
+  beatColor: '#9b27b0',   // heart color
+  beatGlow: 35,           // faint white edge glow on each beat, in percent (0 = off)
   beatVibrate: false,     // vibrate when the hearts meet (Android)
+  beatReadout: true,      // show elapsed time and current pace
   beatResetOnSearch: false,
 };
 
