@@ -167,4 +167,29 @@ body.ui-hidden .topbar, body.ui-hidden .side, body.ui-hidden .bottom, body.ui-hi
   .icon-btn.big { width: 46px; height: 46px; font-size: 22px; }
   .hideui { bottom: calc(var(--sb) + 135px); }
   .bottom { padding-top: 24px; }
+
+/* ---------- Beat bar (optional) ---------- */
+.beat { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; --beat-size: 34px; }
+.beat-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.beat-bar { position: absolute; left: 0; right: 0; height: 0; }
+.beat[data-pos="top"] .beat-bar { top: calc(var(--st) + 112px); }
+.beat[data-pos="mid"] .beat-bar { top: 50%; }
+.beat[data-pos="bottom"] .beat-bar { top: auto; bottom: calc(var(--sb) + 210px); }
+.beat-bar::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #ffffff88 20%, #ffffffcc 50%, #ffffff88 80%, transparent);
+}
+.beat-target {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%);
+  width: calc(var(--beat-size) * 1.3); height: calc(var(--beat-size) * 1.3);
+  border: 3px solid var(--accent); border-radius: 50%;
+}
+.beat-heart {
+  position: absolute; left: 0; top: 0; opacity: 0;
+  width: var(--beat-size); height: var(--beat-size);
+  margin: calc(var(--beat-size) / -2) 0 0 calc(var(--beat-size) / -2);
+  font-size: var(--beat-size); line-height: var(--beat-size); text-align: center;
+  color: var(--accent); text-shadow: 0 0 10px #000a;
+}
+.icon-btn.paused { opacity: .45; }
 }
