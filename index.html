@@ -37,7 +37,11 @@
 <body>
   <!-- The swipe feed: JavaScript fills this with one <section> per video -->
   <main id="feed" class="feed"></main>
-
+  <!-- Optional beat bar (Settings -> Beat bar). Off by default. -->
+  <div id="beat" class="beat" hidden data-pos="top">
+    <div class="beat-flash"></div>
+    <div class="beat-bar"><div class="beat-target"></div></div>
+  </div>
   <!-- Buttons and info floating on top of the feed -->
   <div id="hud">
     <header class="topbar">
