@@ -8,6 +8,7 @@ import { SOURCES } from './sources/index.js';
 import { Feed } from './feed.js';
 import { $, esc, parseList, parseBlacklist, matchesBlacklist, formatTime } from './util.js';
 import { DISCOVER_IGNORE_TAGS } from './config.js';
+import { Beat } from './beat.js';
 
 const src = () => SOURCES[settings.source] || SOURCES.e621;
 
@@ -30,7 +31,11 @@ const feed = new Feed($('feed'), {
   onDoubleTap,
   onUnlock: () => { $('sound-hint').hidden = true; },
 });
-
+const beat = new Beat(() => settings);
+function updateBeatUI() {
+  $('btn-beat').hidden = !settings.beatOn;
+  $('btn-beat').classList.toggle('paused', beat.reasons.has('user'));
+}
 function onCurrentChange(post) {
   $('info-artist').textContent = post.artists && post.artists.length
     ? post.artists.slice(0, 2).join(', ') : 'unknown artist';
@@ -60,6 +65,7 @@ function startSearch() {
   state.exhausted = false;
   state.loading = false;
   state.blockedUntil = 0;
+  if (settings.beatResetOnSearch) { beat.restartNow(); updateBeatUI(); }
   profile.counts.clear(); profile.n = 0;
   feed.clear();
   updateQueryLabel();
@@ -351,6 +357,7 @@ const RENDER = {
   'panel-tags': renderTags,
 };
 function openPanel(id) {
+  beat.suspend('panel', true);
   PANELS.forEach((p) => { $(p).hidden = p !== id; });
   $(id).scrollTop = 0;
   if (!openId) history.pushState({ panel: id }, '');   // so the phone's Back button closes the panel
@@ -361,6 +368,7 @@ function closePanel() { if (openId) history.back(); }
 window.addEventListener('popstate', () => {
   PANELS.forEach((p) => { $(p).hidden = true; });
   openId = null;
+  beat.suspend('panel', false);
 });
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanel));
 $('btn-search').addEventListener('click', () => openPanel('panel-search'));
@@ -454,7 +462,28 @@ bind('set-user', 'username');
 bind('set-key', 'apiKey');
 bind('set-sync', 'syncFavorites', 'checkbox');
 bind('set-proxy', 'proxyUrl');
-
+bind('set-beat-on', 'beatOn', 'checkbox');
+bind('set-beat-start', 'beatStart', 'number');
+bind('set-beat-end', 'beatEnd', 'number');
+bind('set-beat-ramp-min', 'beatRampMin', 'number');
+bind('set-beat-ramp', 'beatRamp');
+bind('set-beat-travel', 'beatTravel', 'number');
+bind('set-beat-pos', 'beatPos');
+bind('set-beat-size', 'beatSize', 'number');
+bind('set-beat-flash', 'beatFlash', 'number');
+bind('set-beat-vibrate', 'beatVibrate', 'checkbox');
+bind('set-beat-reset', 'beatResetOnSearch', 'checkbox');
+['set-beat-on', 'set-beat-start', 'set-beat-end', 'set-beat-ramp-min', 'set-beat-ramp',
+ 'set-beat-travel', 'set-beat-pos', 'set-beat-size', 'set-beat-flash', 'set-beat-vibrate']
+  .forEach((id) => $(id).addEventListener('input', () => { beat.apply(); updateBeatUI(); }));
+$('btn-beat').addEventListener('click', () => {
+  const paused = beat.toggleUser();
+  updateBeatUI();
+  toast(paused ? 'Beat paused' : 'Beat running');
+});
+$('btn-beat-restart').addEventListener('click', () => {
+  beat.restartNow(); updateBeatUI(); toast('Ramp restarted');
+});
 $('set-loop').addEventListener('input', updateAudioUI);
 $('set-speed').addEventListener('input', () => { feed.applySpeedCurrent(); updateAudioUI(); });
 $('set-source').addEventListener('input', () => {
@@ -466,7 +495,7 @@ $('btn-clear-history').addEventListener('click', () => {
 });
 $('btn-reset').addEventListener('click', () => {
   if (!confirm('Reset all settings to the defaults? (Favorites and saved searches are kept.)')) return;
-  resetSettings(); syncSettingsForm(); updateAudioUI(); toast('Settings reset');
+    resetSettings(); syncSettingsForm(); updateAudioUI(); beat.apply(); updateBeatUI(); toast('Settings reset');
 });
 
 // Credits tag finder: asks the site what tags really exist
@@ -544,6 +573,8 @@ $('tags-body').addEventListener('click', (e) => {
 // ---------------------------------------------------------------- go!
 updateAudioUI();
 $('sound-hint').hidden = settings.muted;
+beat.apply();
+updateBeatUI();
 startSearch();
 
 if ('serviceWorker' in navigator) {
