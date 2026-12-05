@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-    <script>
+  <title>Notes</title>
+  <script>
     // TEMPORARY debugging: shows errors on screen. Delete this block once things work.
     (function () {
       function show(msg) {
@@ -27,8 +28,6 @@
       });
     })();
   </script>
-  <!-- Don't tell the video servers which page we came from -->
-  <title>Netflix</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -37,11 +36,16 @@
 <body>
   <!-- The swipe feed: JavaScript fills this with one <section> per video -->
   <main id="feed" class="feed"></main>
+
   <!-- Optional beat bar (Settings -> Beat bar). Off by default. -->
   <div id="beat" class="beat" hidden data-pos="top">
-    <div class="beat-flash"></div>
-    <div class="beat-bar"><div class="beat-target"></div></div>
+    <div class="beat-glow"></div>
+    <div class="beat-bar">
+      <div class="beat-target"></div>
+      <div class="beat-readout"></div>
+    </div>
   </div>
+
   <!-- Buttons and info floating on top of the feed -->
   <div id="hud">
     <header class="topbar">
@@ -57,7 +61,7 @@
       <button id="btn-tags" class="icon-btn big" aria-label="Show tags">🏷️</button>
       <a id="btn-open" class="icon-btn big" target="_blank" rel="noopener" aria-label="Open original post">↗</a>
       <button id="btn-full" class="icon-btn big" aria-label="Fullscreen">⛶</button>
-       <button id="btn-beat" class="icon-btn big" aria-label="Pause or resume the beat bar" hidden>💓</button>
+      <button id="btn-beat" class="icon-btn big" aria-label="Pause or resume the beat bar" hidden>💓</button>
     </aside>
 
     <footer class="bottom">
@@ -76,7 +80,7 @@
     </footer>
 
     <div id="sound-hint" class="sound-hint">Tap the screen once to enable sound</div>
-   <button id="btn-hideui" class="icon-btn hideui" aria-label="Hide or show controls">👁</button>
+    <button id="btn-hideui" class="icon-btn hideui" aria-label="Hide or show controls">👁</button>
   </div>
 
   <!-- Big loading / error / empty message -->
@@ -106,7 +110,7 @@
       <label class="check"><input type="checkbox" id="rate-q"> Questionable</label>
       <label class="check"><input type="checkbox" id="rate-e"> Explicit</label>
     </div>
-        <label for="search-minscore">Minimum score</label>
+    <label for="search-minscore">Minimum score</label>
     <input id="search-minscore" type="number" inputmode="numeric" min="0" step="1" placeholder="0 = no minimum">
     <div class="row">
       <button id="search-go" class="btn primary">Search</button>
@@ -128,18 +132,13 @@
       <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
     </select>
     <label class="check"><input type="checkbox" id="set-datasaver"> Data saver (smaller video versions when the site offers them)</label>
-        <label class="check"><input type="checkbox" id="set-discover"> Discovery: mix in similar videos I haven't favorited (needs a <code>fav:yourname</code> search)</label>
+    <label class="check"><input type="checkbox" id="set-discover"> Discovery: mix in similar videos I haven't favorited (needs a <code>fav:yourname</code> search)</label>
     <label for="set-discover-pct">How much of the feed is discovery</label>
     <select id="set-discover-pct">
       <option value="10">About 10%</option><option value="25">About 25%</option>
       <option value="33">About 33%</option><option value="50">About 50%</option>
     </select>
-     <label class="check"><input type="checkbox" id="set-discover"> Discovery: mix in similar videos I haven't favorited (needs a <code>fav:yourname</code> search)</label>
-    <label for="set-discover-pct">How much of the feed is discovery</label>
-    <select id="set-discover-pct">
-      <option value="10">About 10%</option><option value="25">About 25%</option>
-      <option value="33">About 33%</option><option value="50">About 50%</option>
-    </select>
+
     <h3>Credits / end-card rule</h3>
     <label class="check"><input type="checkbox" id="set-credits-on"> End videos early when they have one of these tags</label>
     <textarea id="set-credits" spellcheck="false" autocapitalize="off"></textarea>
@@ -166,20 +165,24 @@
     <label class="check"><input type="checkbox" id="set-sync"> Also add favorites to my site account (needs username + API key)</label>
     <label for="set-proxy">Proxy URL (only if direct requests fail)</label>
     <input id="set-proxy" type="url" autocapitalize="off" autocomplete="off" placeholder="https://something.workers.dev/">
+
     <h3>Beat bar</h3>
-    <label class="check"><input type="checkbox" id="set-beat-on"> Show the beat bar (hearts come in from both sides and meet in the middle)</label>
-    <label for="set-beat-start">Seconds between hearts at the start</label>
-    <input id="set-beat-start" type="number" inputmode="decimal" min="0.25" step="0.25">
-    <label for="set-beat-end">Seconds between hearts when fully ramped up</label>
-    <input id="set-beat-end" type="number" inputmode="decimal" min="0.25" step="0.25">
-    <label for="set-beat-ramp-min">Minutes to ramp from the start speed to the end speed</label>
-    <input id="set-beat-ramp-min" type="number" inputmode="decimal" min="0.1" step="0.5">
-    <label for="set-beat-ramp">Ramp style</label>
-    <select id="set-beat-ramp">
-      <option value="even">Even (steady speed-up)</option>
-      <option value="late">Gentle start, faster later</option>
-      <option value="early">Fast start, gentle later</option>
-    </select>
+    <label class="check"><input type="checkbox" id="set-beat-on"> Show the beat bar (hearts come in from both sides and meet in the middle; each meeting is one stroke)</label>
+
+    <label for="set-beat-minutes">Minutes to go from the start pace to the end pace</label>
+    <input id="set-beat-minutes" type="number" inputmode="decimal" min="0.5" step="1">
+
+    <label>Strokes per second: start, then end</label>
+    <div class="row">
+      <input id="set-beat-pace-start" type="number" inputmode="decimal" min="0.05" max="8" step="0.05" style="flex:1">
+      <input id="set-beat-pace-end" type="number" inputmode="decimal" min="0.05" max="8" step="0.05" style="flex:1">
+    </div>
+
+    <label for="set-beat-k">Curve factor (k): <span id="beat-k-val">8.0</span></label>
+    <input id="set-beat-k" type="range" min="0" max="20" step="0.5">
+    <canvas id="beat-curve" width="600" height="300" style="width:100%;height:auto;border-radius:10px"></canvas>
+    <p class="muted">0 is a straight line. Higher means slow at first, a fast climb in the middle, then levelling off.</p>
+
     <label for="set-beat-travel">Seconds a heart takes to reach the middle</label>
     <input id="set-beat-travel" type="number" inputmode="decimal" min="0.3" max="10" step="0.1">
     <label for="set-beat-pos">Bar position</label>
@@ -190,14 +193,19 @@
     <select id="set-beat-size">
       <option value="24">Small</option><option value="34">Medium</option><option value="48">Large</option>
     </select>
-    <label for="set-beat-flash">Flash when the hearts meet</label>
-    <select id="set-beat-flash">
-      <option value="0">Off</option><option value="12">Soft</option><option value="25">Medium</option><option value="45">Strong</option>
+    <label for="set-beat-color">Heart color</label>
+    <input id="set-beat-color" type="color">
+    <label for="set-beat-glow">Edge glow when the hearts meet (a faint white vignette; capped at Subtle above about 3 strokes per second)</label>
+    <select id="set-beat-glow">
+      <option value="0">Off</option><option value="35">Subtle</option><option value="55">Soft</option>
+      <option value="80">Medium</option><option value="100">Strong</option>
     </select>
     <label class="check"><input type="checkbox" id="set-beat-vibrate"> Vibrate when the hearts meet</label>
-    <label class="check"><input type="checkbox" id="set-beat-reset"> Restart the ramp every time I start a new search</label>
-    <div class="row"><button id="btn-beat-restart" class="btn">Restart the ramp now</button></div>
-    <p class="muted">Numbers are seconds between hearts: 10 means one heart every 10 seconds, 0.5 means two per second. While this is on, a 💓 button on the right pauses and resumes it.</p>
+    <label class="check"><input type="checkbox" id="set-beat-readout"> Show elapsed time and current pace</label>
+    <label class="check"><input type="checkbox" id="set-beat-reset"> Restart the session every time I start a new search</label>
+    <div class="row"><button id="btn-beat-restart" class="btn">Restart the session now</button></div>
+    <p class="muted">While the beat bar is on, a 💓 button on the right pauses and resumes it.</p>
+
     <h3>Data</h3>
     <div class="row">
       <button id="btn-clear-history" class="btn">Clear history</button>
