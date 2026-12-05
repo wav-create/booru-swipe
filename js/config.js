@@ -25,6 +25,17 @@ export const DEFAULT_SETTINGS = {
   syncFavorites: false,
   proxyUrl: '',
   pageSize: 30,         // posts fetched per request (the site allows up to 320)
+  beatOn: false,          // the beat bar (hearts meeting in the middle) is OFF by default
+  beatStart: 10,          // seconds between hearts at the start
+  beatEnd: 1,             // seconds between hearts once fully ramped up
+  beatRampMin: 3,         // minutes to go from the start speed to the end speed
+  beatRamp: 'even',       // 'even', 'late' (gentle start) or 'early' (fast start)
+  beatTravel: 2,          // seconds a heart takes to reach the middle
+  beatPos: 'top',         // 'top', 'mid' or 'bottom'
+  beatSize: 34,           // heart size in pixels
+  beatFlash: 25,          // flash strength in percent (0 = off)
+  beatVibrate: false,     // vibrate when the hearts meet (Android)
+  beatResetOnSearch: false,
 };
 
 // Tags too common to say anything about your taste. Edit this list freely.
