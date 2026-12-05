@@ -1,22 +1,101 @@
 // Beat bar (optional): hearts travel in from both screen edges and meet in the middle
-// of a bar with a flash. It is switched on in Settings, and every number below comes
-// from Settings too (the defaults live in config.js).
-const MIN_INTERVAL = 0.1;        // fastest allowed: seconds between hearts
-const FLASH_MIN_INTERVAL = 0.34;  // faster than ~3 per second: no screen flash, only the ring pulses
+// of a bar. Each meeting is one "stroke". The pace follows an S-curve over time.
+// Turned on in Settings; every number comes from Settings (defaults live in config.js).
+const MIN_PACE = 0.05;          // strokes per second
+const MAX_PACE = 8;             // safety cap
+const GLOW_CAP_PACE = 2.9;      // faster than this, the edge glow is capped at "Subtle"
+const GLOW_CAP_STRENGTH = 0.35;
 
+const HEART_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 ' +
+  '2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 ' +
+  '3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+
+// ---------------------------------------------------------------- the pace curve
+function clampPace(value, fallback) {
+  return Math.min(MAX_PACE, Math.max(MIN_PACE, Number(value) || fallback));
+}
+
+// S-curve: 0 at the start, 1 at the end. k = how steep (0 = a straight line).
+function shape(u, k) {
+  if (k < 0.01) return u;
+  const f = (x) => 1 / (1 + Math.exp(-k * (x - 0.5)));
+  return (f(u) - f(0)) / (f(1) - f(0));
+}
+
+// Strokes per second, this many seconds into the session
+export function paceAt(sec, s) {
+  const p0 = clampPace(s.beatPaceStart, 0.25);
+  const p1 = clampPace(s.beatPaceEnd, 5);
+  const total = Math.max(1, (Number(s.beatMinutes) || 60) * 60);
+  const u = Math.min(1, Math.max(0, sec / total));
+  return p0 + (p1 - p0) * shape(u, Math.max(0, Number(s.beatK) || 0));
+}
+
+function fmt(sec) {
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(r).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+// Draws the curve graph in Settings
+export function drawCurve(canvas, s) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const padL = 48, padR = 14, padT = 14, padB = 28;
+  const gw = W - padL - padR, gh = H - padT - padB;
+  const total = Math.max(1, (Number(s.beatMinutes) || 60) * 60);
+  const a = paceAt(0, s), b = paceAt(total, s);
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+
+  ctx.fillStyle = '#1b1b22';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#3a3a48';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const x = padL + (gw * i) / 10, y = padT + (gh * i) / 10;
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + gh); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + gw, y); ctx.stroke();
+  }
+  ctx.strokeStyle = s.beatColor || '#9b27b0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i <= 200; i++) {
+    const u = i / 200;
+    const x = padL + gw * u;
+    const y = padT + gh * (1 - (paceAt(u * total, s) - lo) / (hi - lo || 1));
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#ddd';
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(hi.toFixed(2), padL - 6, padT + 5);
+  ctx.fillText(lo.toFixed(2), padL - 6, padT + gh);
+  ctx.textAlign = 'left';
+  ctx.fillText('start', padL, H - 8);
+  ctx.textAlign = 'right';
+  ctx.fillText(`${Number(s.beatMinutes) || 60} min`, padL + gw, H - 8);
+}
+
+// ---------------------------------------------------------------- the beat bar
 export class Beat {
   constructor(getSettings) {
     this.get = getSettings;
     this.root = document.getElementById('beat');
     this.bar = this.root.querySelector('.beat-bar');
     this.target = this.root.querySelector('.beat-target');
-    this.flash = this.root.querySelector('.beat-flash');
+    this.glow = this.root.querySelector('.beat-glow');
+    this.readout = this.root.querySelector('.beat-readout');
+    this.target.innerHTML = HEART_SVG;
     this.reasons = new Set();   // why it is paused: 'user', 'hidden' or 'panel'
     this.anims = new Set();     // hearts currently flying
-    this.clock = 0;             // ms since the ramp started (only counts while running)
+    this.clock = 0;             // ms since the session started (only counts while running)
     this.nextBeat = 0;          // clock time the next pair of hearts should ARRIVE
-    this.curInterval = 10;
     this.last = 0;
+    this.lastReadout = 0;
     this.raf = 0;
     this.tick = this.tick.bind(this);
     document.addEventListener('visibilitychange', () => this.suspend('hidden', document.hidden));
@@ -28,6 +107,7 @@ export class Beat {
     this.root.hidden = !s.beatOn;
     this.root.dataset.pos = s.beatPos;
     this.root.style.setProperty('--beat-size', (Number(s.beatSize) || 34) + 'px');
+    this.root.style.setProperty('--beat-color', s.beatColor || '#9b27b0');
     if (s.beatOn && !this.raf) {
       this.restart();
       this.last = performance.now();
@@ -37,27 +117,15 @@ export class Beat {
       this.raf = 0;
       this.clearHearts();
     }
+    this.updateReadout();
     this.syncPlayState();
-  }
-
-  // How many seconds between hearts, this many seconds into the ramp
-  intervalAt(sec) {
-    const s = this.get();
-    const start = Math.max(MIN_INTERVAL, Number(s.beatStart) || 10);
-    const end = Math.max(MIN_INTERVAL, Number(s.beatEnd) || 1);
-    const rampSec = Math.max(1, (Number(s.beatRampMin) || 3) * 60);
-    const u = Math.min(1, sec / rampSec);                       // 0 = start, 1 = fully ramped
-    let shaped = u;                                             // "even"
-    if (s.beatRamp === 'late') shaped = u * u;                  // gentle start, faster later
-    else if (s.beatRamp === 'early') shaped = 1 - (1 - u) * (1 - u);   // fast start, gentle later
-    return start + (end - start) * shaped;
   }
 
   restart() {
     this.clearHearts();
     this.clock = 0;
-    this.curInterval = this.intervalAt(0);
-    this.nextBeat = this.curInterval * 1000;
+    this.nextBeat = 1000 / paceAt(0, this.get());   // first stroke arrives after one interval
+    this.updateReadout();
   }
 
   restartNow() {
@@ -73,12 +141,20 @@ export class Beat {
     this.last = now;
     if (this.reasons.size) return;               // paused
     this.clock += dt;
-    const travel = Math.min(10, Math.max(0.3, Number(this.get().beatTravel) || 2)) * 1000;
+    const s = this.get();
+    const travel = Math.min(10, Math.max(0.3, Number(s.beatTravel) || 1.2)) * 1000;
     while (this.clock >= this.nextBeat - travel) {
       this.spawn(this.clock - (this.nextBeat - travel), travel);
-      this.curInterval = this.intervalAt(this.nextBeat / 1000);
-      this.nextBeat += this.curInterval * 1000;
+      this.nextBeat += 1000 / paceAt(this.nextBeat / 1000, s);
     }
+    if (now - this.lastReadout > 250) { this.lastReadout = now; this.updateReadout(); }
+  }
+
+  updateReadout() {
+    const s = this.get();
+    this.readout.textContent = s.beatReadout
+      ? `${fmt(this.clock / 1000)} · ${paceAt(this.clock / 1000, s).toFixed(2)} strokes/s`
+      : '';
   }
 
   // One heart from each side, both heading for the middle
@@ -88,11 +164,11 @@ export class Beat {
     const make = (fromX, isLeft) => {
       const h = document.createElement('span');
       h.className = 'beat-heart';
-      h.textContent = '♥';
+      h.innerHTML = HEART_SVG;
       this.bar.appendChild(h);
       const a = h.animate([
         { transform: `translateX(${fromX}px)`, opacity: 0 },
-        { transform: `translateX(${fromX + (mid - fromX) * 0.12}px)`, opacity: 1, offset: 0.12 },
+        { transform: `translateX(${fromX + (mid - fromX) * 0.1}px)`, opacity: 1, offset: 0.1 },
         { transform: `translateX(${mid}px)`, opacity: 1 },
       ], { duration: travelMs, easing: 'linear', fill: 'forwards' });
       a.currentTime = offsetMs;     // if we are a little late, start part-way along
@@ -100,23 +176,28 @@ export class Beat {
       a.onfinish = () => {
         this.anims.delete(a);
         h.remove();
-        if (isLeft) this.pulse();   // only one side triggers the flash
+        if (isLeft) this.pulse();   // only one side triggers the pulse
       };
     };
     make(0, true);
     make(w, false);
   }
 
-  // The hearts met: ring pulse, optional flash, optional vibration
+  // The hearts met: middle heart pulses, faint edge glow, optional vibration
   pulse() {
     const s = this.get();
+    const pace = paceAt(this.clock / 1000, s);
+    const color = s.beatColor || '#9b27b0';
     this.target.animate([
-      { transform: 'translate(-50%, -50%) scale(1.7)', boxShadow: '0 0 28px 8px #ff4d6d' },
-      { transform: 'translate(-50%, -50%) scale(1)', boxShadow: '0 0 0 0 transparent' },
-    ], { duration: 260, easing: 'ease-out' });
-    const strength = (Number(s.beatFlash) || 0) / 100;
-    if (strength > 0 && this.curInterval >= FLASH_MIN_INTERVAL) {
-      this.flash.animate([{ opacity: strength }, { opacity: 0 }], { duration: 220, easing: 'ease-out' });
+      { transform: 'translate(-50%, -50%) scale(1.4)', filter: `drop-shadow(0 0 12px ${color})` },
+      { transform: 'translate(-50%, -50%) scale(1)', filter: 'drop-shadow(0 0 0 transparent)' },
+    ], { duration: Math.min(240, 800 / pace), easing: 'ease-out' });
+
+    let glow = (Number(s.beatGlow) || 0) / 100;
+    if (pace > GLOW_CAP_PACE) glow = Math.min(glow, GLOW_CAP_STRENGTH);   // keep it gentle at high pace
+    if (glow > 0) {
+      this.glow.animate([{ opacity: glow }, { opacity: 0 }],
+        { duration: Math.min(300, 850 / pace), easing: 'ease-out' });
     }
     if (s.beatVibrate && navigator.vibrate) navigator.vibrate(25);
   }
