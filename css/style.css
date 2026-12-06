@@ -187,6 +187,33 @@ body.ui-hidden .topbar, body.ui-hidden .side, body.ui-hidden .bottom, body.ui-hi
 .beat-bar { position: absolute; left: 0; right: 0; height: 0; }
 .beat[data-pos="top"] .beat-bar { top: calc(var(--st) + 120px); }
 .beat[data-pos="mid"] .beat-bar { top: 50%; }
+/* Bottom: sits above the seek bar and buttons while they are showing... */
+.beat[data-pos="bottom"] .beat-bar { top: auto; bottom: calc(var(--sb) + 210px); }
+/* ...and drops to the very bottom edge when the controls are hidden (the eye button) */
+body.ui-hidden .beat[data-pos="bottom"] .beat-bar { bottom: calc(var(--sb) + var(--beat-size) * 0.7 + 10px); }
+.beat-bar::before {
+  content: ""; position: absolute; left: 0; right: 0; box-sizing: border-box;
+  top: calc(var(--beat-size) * -0.28); height: calc(var(--beat-size) * 0.56);
+  background: #e9e9e9; opacity: .92; border-top: 3px solid #000; border-bottom: 3px solid #000;
+}
+.beat-target {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%);
+  width: calc(var(--beat-size) * 1.25); height: calc(var(--beat-size) * 1.25);
+}
+.beat-heart {
+  position: absolute; left: 0; top: 0; opacity: 0;
+  width: var(--beat-size); height: var(--beat-size);
+  margin: calc(var(--beat-size) / -2) 0 0 calc(var(--beat-size) / -2);
+}
+.beat-heart svg, .beat-target svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.beat-heart path { fill: var(--beat-color); stroke: #000; stroke-width: 1.6; stroke-linejoin: round; }
+.beat-target path { fill: #1d1d1d; stroke: #000; stroke-width: 1.6; stroke-linejoin: round; }
+.beat-readout {
+  position: absolute; left: 50%; bottom: calc(var(--beat-size) * 0.9 + 6px); transform: translateX(-50%);
+  white-space: nowrap; font-size: 13px; padding: 3px 10px; border-radius: 10px; background: #000a; color: #fff;
+}
+.beat-readout:empty { display: none; }); }
+.beat[data-pos="mid"] .beat-bar { top: 50%; }
 .beat[data-pos="bottom"] .beat-bar { top: auto; bottom: calc(var(--sb) + 210px); }
 .beat-bar::before {
   content: ""; position: absolute; left: 0; right: 0; box-sizing: border-box;
