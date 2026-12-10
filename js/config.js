@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS = {
   beatPaceStart: 0.25,    // strokes (heart pairs) per second at the start
   beatPaceEnd: 5,         // strokes per second at the end
   beatK: 8,               // curve factor: 0 = straight line, higher = sharper S-curve
+  beatStepSec: 10,        // only update the pace every this many seconds (0 = smooth)
+  beatStepSize: 0.5,      // round the pace to steps of this size (0 = no rounding)
   beatTravel: 1.2,        // seconds a heart takes to reach the middle
   beatPos: 'top',         // 'top', 'mid' or 'bottom'
   beatSize: 34,           // heart size in pixels
@@ -40,6 +42,14 @@ export const DEFAULT_SETTINGS = {
   beatVibrate: false,     // vibrate when the hearts meet (Android)
   beatReadout: true,      // show elapsed time and current pace
   beatResetOnSearch: false,
+
+  // ----- Random events (OFF by default; they only run while the beat bar is on) -----
+  eventsOn: false,        // let random events change the pace now and then
+  eventInterval: 30,      // pick an event every this many seconds
+  eventChance: 100,       // chance (in percent) that an event really happens at each pick
+  eventBanner: true,      // show the event's name and countdown on screen
+  eventMessages: '',      // your own lines for the "Custom instruction" event, one per line
+  events: {},             // each event's on/off and settings (filled in as you change them)
 };
 
 // Tags too common to say anything about your taste. Edit this list freely.
