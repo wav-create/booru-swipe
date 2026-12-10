@@ -9,6 +9,7 @@ import { Feed } from './feed.js';
 import { $, esc, parseList, parseBlacklist, matchesBlacklist, formatTime } from './util.js';
 import { DISCOVER_IGNORE_TAGS } from './config.js';
 import { Beat, drawCurve } from './beat.js';
+import { EVENT_DEFS, eventCfg } from './events.js';
 
 const src = () => SOURCES[settings.source] || SOURCES.e621;
 
@@ -41,6 +42,21 @@ function updateBeatUI() {
 function refreshBeatForm() {
   $('beat-k-val').textContent = Number(settings.beatK).toFixed(1);
   drawCurve($('beat-curve'), settings);
+}
+
+// The list of random events in Settings is built from the table in events.js
+function buildEventsUI() {
+  $('events-ui').innerHTML = EVENT_DEFS.map((def) => {
+    const cfg = eventCfg(settings, def);
+    const fields = def.params.map((p) =>
+      `<label>${esc(p.label)}</label>` +
+      `<input type="number" inputmode="decimal" data-ev="${def.id}" data-key="${p.key}" ` +
+      `min="${p.min}" max="${p.max}" step="${p.step}" value="${cfg[p.key]}">`).join('');
+    return `<div class="event-item">` +
+      `<label class="check"><input type="checkbox" data-ev="${def.id}" data-key="on"${cfg.on ? ' checked' : ''}> ${esc(def.name)}</label>` +
+      `<details class="event-details"><summary>⚙️ Settings for ${esc(def.name)}</summary>` +
+      `<p class="muted">${esc(def.about)}</p>${fields}</details></div>`;
+  }).join('');
 }
 
 function onCurrentChange(post) {
@@ -477,6 +493,8 @@ bind('set-beat-minutes', 'beatMinutes', 'number');
 bind('set-beat-pace-start', 'beatPaceStart', 'number');
 bind('set-beat-pace-end', 'beatPaceEnd', 'number');
 bind('set-beat-k', 'beatK', 'number');
+bind('set-beat-step-sec', 'beatStepSec', 'number');
+bind('set-beat-step-size', 'beatStepSize', 'number');
 bind('set-beat-travel', 'beatTravel', 'number');
 bind('set-beat-pos', 'beatPos');
 bind('set-beat-size', 'beatSize', 'number');
@@ -485,10 +503,38 @@ bind('set-beat-glow', 'beatGlow', 'number');
 bind('set-beat-vibrate', 'beatVibrate', 'checkbox');
 bind('set-beat-readout', 'beatReadout', 'checkbox');
 bind('set-beat-reset', 'beatResetOnSearch', 'checkbox');
+
+// Random events settings
+bind('set-events-on', 'eventsOn', 'checkbox');
+bind('set-event-interval', 'eventInterval', 'number');
+bind('set-event-chance', 'eventChance', 'number');
+bind('set-event-banner', 'eventBanner', 'checkbox');
+bind('set-event-messages', 'eventMessages');
+
 ['set-beat-on', 'set-beat-minutes', 'set-beat-pace-start', 'set-beat-pace-end', 'set-beat-k',
- 'set-beat-travel', 'set-beat-pos', 'set-beat-size', 'set-beat-color', 'set-beat-glow',
- 'set-beat-vibrate', 'set-beat-readout']
+ 'set-beat-step-sec', 'set-beat-step-size', 'set-beat-travel', 'set-beat-pos', 'set-beat-size',
+ 'set-beat-color', 'set-beat-glow', 'set-beat-vibrate', 'set-beat-readout',
+ 'set-events-on', 'set-event-banner']
   .forEach((id) => $(id).addEventListener('input', () => { beat.apply(); updateBeatUI(); refreshBeatForm(); }));
+
+// Each event's own on/off box and numbers (they are created by buildEventsUI)
+$('events-ui').addEventListener('input', (e) => {
+  const el = e.target;
+  const id = el.dataset.ev;
+  const key = el.dataset.key;
+  if (!id || !key) return;
+  settings.events = settings.events || {};
+  settings.events[id] = settings.events[id] || {};
+  settings.events[id][key] = key === 'on' ? el.checked : Number(el.value);
+  saveSettings();
+});
+$('btn-event-now').addEventListener('click', () => {
+  const r = beat.triggerEvent();
+  if (r === 'off') toast('Turn on the beat bar and random events first');
+  else if (r === 'none') toast('Tick at least one event first');
+  else toast('Event started. Close Settings to watch it.');
+});
+
 $('btn-beat').addEventListener('click', () => {
   const paused = beat.toggleUser();
   updateBeatUI();
@@ -510,6 +556,7 @@ $('btn-clear-history').addEventListener('click', () => {
 $('btn-reset').addEventListener('click', () => {
   if (!confirm('Reset all settings to the defaults? (Favorites and saved searches are kept.)')) return;
   resetSettings(); syncSettingsForm(); updateAudioUI();
+  buildEventsUI();
   beat.apply(); updateBeatUI(); refreshBeatForm();
   toast('Settings reset');
 });
@@ -589,6 +636,7 @@ $('tags-body').addEventListener('click', (e) => {
 // ---------------------------------------------------------------- go!
 updateAudioUI();
 $('sound-hint').hidden = settings.muted;
+buildEventsUI();
 beat.apply();
 updateBeatUI();
 refreshBeatForm();
