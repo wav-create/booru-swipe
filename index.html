@@ -43,6 +43,10 @@
     <div class="beat-bar">
       <div class="beat-target"></div>
       <div class="beat-readout"></div>
+      <div class="beat-event" hidden>
+        <div class="beat-event-title"></div>
+        <div class="beat-event-sub"></div>
+      </div>
     </div>
   </div>
 
@@ -183,6 +187,12 @@
     <canvas id="beat-curve" width="600" height="300" style="width:100%;height:auto;border-radius:10px"></canvas>
     <p class="muted">0 is a straight line. Higher means slow at first, a fast climb in the middle, then levelling off.</p>
 
+    <label for="set-beat-step-sec">Update the pace every this many seconds (0 = smooth, changes constantly)</label>
+    <input id="set-beat-step-sec" type="number" inputmode="decimal" min="0" step="1">
+    <label for="set-beat-step-size">Round the pace to steps of this many strokes per second (0 = no rounding)</label>
+    <input id="set-beat-step-size" type="number" inputmode="decimal" min="0" step="0.05">
+    <p class="muted">Example: 10 seconds and 0.5 means the pace is checked every 10 seconds and moves in 0.5 steps. The graph above shows the steps.</p>
+
     <label for="set-beat-travel">Seconds a heart takes to reach the middle</label>
     <input id="set-beat-travel" type="number" inputmode="decimal" min="0.3" max="10" step="0.1">
     <label for="set-beat-pos">Bar position</label>
@@ -205,6 +215,20 @@
     <label class="check"><input type="checkbox" id="set-beat-reset"> Restart the session every time I start a new search</label>
     <div class="row"><button id="btn-beat-restart" class="btn">Restart the session now</button></div>
     <p class="muted">While the beat bar is on, a 💓 button on the right pauses and resumes it.</p>
+
+    <h3>Random events</h3>
+    <label class="check"><input type="checkbox" id="set-events-on"> Let random events change the pace now and then (needs the beat bar on)</label>
+    <label for="set-event-interval">Pick an event every this many seconds</label>
+    <input id="set-event-interval" type="number" inputmode="decimal" min="5" step="5">
+    <label for="set-event-chance">Chance an event really happens at each pick (%)</label>
+    <input id="set-event-chance" type="number" inputmode="decimal" min="0" max="100" step="5">
+    <label class="check"><input type="checkbox" id="set-event-banner"> Show the event banner (name, countdown, green/red cue)</label>
+    <p class="muted">Tick the events you want. Each one picks its own length and settings behind its ⚙️ line. At each pick, one ticked event is chosen at random. A new one never starts while another is still running.</p>
+    <div id="events-ui"></div>
+    <label for="set-event-messages">Your own lines for the "Custom instruction" event (one per line)</label>
+    <textarea id="set-event-messages" spellcheck="true"></textarea>
+    <div class="row"><button id="btn-event-now" class="btn">Start a random event now (to test)</button></div>
+    <p class="muted">The test button works while the beat bar is on. Close Settings afterwards to watch it, because the session clock pauses while Settings is open.</p>
 
     <h3>Data</h3>
     <div class="row">
