@@ -1,13 +1,14 @@
 // Service worker: makes the app installable and lets the app SHELL open offline.
 // It only touches files from your own site. Videos and API calls are never cached.
 // If you change any app file and the phone still shows the old one, bump the number below.
-'booruswipe-v3'
+const CACHE = 'booruswipe-v4';
+
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/feed.js', './js/timing.js', './js/config.js', './js/storage.js',
-  './js/http.js', './js/util.js', './js/sources/index.js', './js/sources/e621.js',
+  './js/http.js', './js/util.js', './js/beat.js', './js/events.js',
+  './js/sources/index.js', './js/sources/e621.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png',
-  './js/beat.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -28,7 +29,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   if (new URL(req.url).origin !== self.location.origin) return; // ignore API + videos
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-store' })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
