@@ -164,6 +164,12 @@ code { background: var(--card); padding: 1px 5px; border-radius: 5px; }
 }
 .list-item img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: var(--card); flex: none; }
 
+/* ---------- Random events list in Settings ---------- */
+.event-item { border-bottom: 1px solid var(--line); padding: 4px 0; }
+.panel .event-item > label.check { display: flex; margin-right: 0; }
+.event-details { margin: 0 0 8px 32px; }
+.event-details summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+
 /* ---------- Hide-controls button ---------- */
 .hideui { position: absolute; left: calc(var(--sl) + 10px); bottom: calc(var(--sb) + 170px); width: 44px; height: 44px; font-size: 20px; }
 body.ui-hidden .hideui { opacity: .35; }
@@ -196,30 +202,9 @@ body.ui-hidden .beat[data-pos="bottom"] .beat-bar { bottom: calc(var(--sb) + var
   top: calc(var(--beat-size) * -0.28); height: calc(var(--beat-size) * 0.56);
   background: #e9e9e9; opacity: .92; border-top: 3px solid #000; border-bottom: 3px solid #000;
 }
-.beat-target {
-  position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%);
-  width: calc(var(--beat-size) * 1.25); height: calc(var(--beat-size) * 1.25);
-}
-.beat-heart {
-  position: absolute; left: 0; top: 0; opacity: 0;
-  width: var(--beat-size); height: var(--beat-size);
-  margin: calc(var(--beat-size) / -2) 0 0 calc(var(--beat-size) / -2);
-}
-.beat-heart svg, .beat-target svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.beat-heart path { fill: var(--beat-color); stroke: #000; stroke-width: 1.6; stroke-linejoin: round; }
-.beat-target path { fill: #1d1d1d; stroke: #000; stroke-width: 1.6; stroke-linejoin: round; }
-.beat-readout {
-  position: absolute; left: 50%; bottom: calc(var(--beat-size) * 0.9 + 6px); transform: translateX(-50%);
-  white-space: nowrap; font-size: 13px; padding: 3px 10px; border-radius: 10px; background: #000a; color: #fff;
-}
-.beat-readout:empty { display: none; }); }
-.beat[data-pos="mid"] .beat-bar { top: 50%; }
-.beat[data-pos="bottom"] .beat-bar { top: auto; bottom: calc(var(--sb) + 210px); }
-.beat-bar::before {
-  content: ""; position: absolute; left: 0; right: 0; box-sizing: border-box;
-  top: calc(var(--beat-size) * -0.28); height: calc(var(--beat-size) * 0.56);
-  background: #e9e9e9; opacity: .92; border-top: 3px solid #000; border-bottom: 3px solid #000;
-}
+/* Green light / red light tint on the bar */
+.beat[data-cue="green"] .beat-bar::before { background: #b8f5c8; }
+.beat[data-cue="red"] .beat-bar::before { background: #ffb8b8; }
 .beat-target {
   position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%);
   width: calc(var(--beat-size) * 1.25); height: calc(var(--beat-size) * 1.25);
@@ -237,3 +222,15 @@ body.ui-hidden .beat[data-pos="bottom"] .beat-bar { bottom: calc(var(--sb) + var
   white-space: nowrap; font-size: 13px; padding: 3px 10px; border-radius: 10px; background: #000a; color: #fff;
 }
 .beat-readout:empty { display: none; }
+
+/* Event banner: below the bar (above it when the bar is at the bottom) */
+.beat-event {
+  position: absolute; left: 50%; top: calc(var(--beat-size) * 0.9 + 8px); transform: translateX(-50%);
+  width: max-content; max-width: 86vw; text-align: center;
+  padding: 6px 14px; border-radius: 14px; background: #000b; color: #fff; border: 2px solid #ffffff55;
+}
+.beat[data-pos="bottom"] .beat-event { top: auto; bottom: calc(var(--beat-size) * 0.9 + 36px); }
+.beat-event-title { font-weight: 700; font-size: 15px; }
+.beat-event-sub { font-size: 13px; opacity: .92; }
+.beat-event[data-cue="green"] { border-color: #3ddc6b; background: #0a3a1acc; }
+.beat-event[data-cue="red"] { border-color: #ff4d4d; background: #4a0a0acc; }
