@@ -1,8 +1,12 @@
 // Beat bar (optional): hearts travel in from both screen edges and meet in the middle
-// of a bar. Each meeting is one "stroke". The pace follows an S-curve over time.
+// of a bar. Each meeting is one "stroke". The pace follows an S-curve over time, and
+// optional random events (see events.js) change it for a while.
 // Turned on in Settings; every number comes from Settings (defaults live in config.js).
+import { EventEngine } from './events.js';
+
 const MIN_PACE = 0.05;          // strokes per second
-const MAX_PACE = 8;             // safety cap
+const MAX_PACE = 8;             // safety cap for the curve itself
+const MAX_RATE = 10;            // safety cap after events have changed the pace
 const GLOW_CAP_PACE = 2.9;      // faster than this, the edge glow is capped at "Subtle"
 const GLOW_CAP_STRENGTH = 0.35;
 
@@ -23,13 +27,27 @@ function shape(u, k) {
   return (f(u) - f(0)) / (f(1) - f(0));
 }
 
-// Strokes per second, this many seconds into the session
+// Strokes per second, this many seconds into the session (before any events).
+// With the two "step" settings at 0 the pace changes smoothly. Otherwise it moves in steps:
+//   beatStepSec  = only re-check the curve every this many seconds, then hold the value
+//   beatStepSize = round the pace to steps of this size (counted up from the start pace)
 export function paceAt(sec, s) {
   const p0 = clampPace(s.beatPaceStart, 0.25);
   const p1 = clampPace(s.beatPaceEnd, 5);
   const total = Math.max(1, (Number(s.beatMinutes) || 60) * 60);
-  const u = Math.min(1, Math.max(0, sec / total));
-  return p0 + (p1 - p0) * shape(u, Math.max(0, Number(s.beatK) || 0));
+  const k = Math.max(0, Number(s.beatK) || 0);
+  if (sec >= total) return p1;                    // the session is over: stay at the end pace
+
+  const stepSec = Math.max(0, Number(s.beatStepSec) || 0);
+  const t = stepSec > 0 ? Math.floor(sec / stepSec) * stepSec : sec;
+  let p = p0 + (p1 - p0) * shape(Math.min(1, Math.max(0, t / total)), k);
+
+  const stepSize = Math.max(0, Number(s.beatStepSize) || 0);
+  if (stepSize > 0) {
+    p = p0 + Math.round((p - p0) / stepSize) * stepSize;
+    p = Math.min(Math.max(p0, p1), Math.max(Math.min(p0, p1), p));   // stay between start and end
+  }
+  return p;
 }
 
 function fmt(sec) {
@@ -62,8 +80,8 @@ export function drawCurve(canvas, s) {
   ctx.strokeStyle = s.beatColor || '#9b27b0';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  for (let i = 0; i <= 200; i++) {
-    const u = i / 200;
+  for (let i = 0; i <= 400; i++) {
+    const u = i / 400;
     const x = padL + gw * u;
     const y = padT + gh * (1 - (paceAt(u * total, s) - lo) / (hi - lo || 1));
     if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
@@ -89,11 +107,16 @@ export class Beat {
     this.target = this.root.querySelector('.beat-target');
     this.glow = this.root.querySelector('.beat-glow');
     this.readout = this.root.querySelector('.beat-readout');
+    this.eventEl = this.root.querySelector('.beat-event');
+    this.eventTitle = this.root.querySelector('.beat-event-title');
+    this.eventSub = this.root.querySelector('.beat-event-sub');
     this.target.innerHTML = HEART_SVG;
+    this.engine = new EventEngine();   // random events (they only run if switched on in Settings)
     this.reasons = new Set();   // why it is paused: 'user', 'hidden' or 'panel'
     this.anims = new Set();     // hearts currently flying
     this.clock = 0;             // ms since the session started (only counts while running)
     this.nextBeat = 0;          // clock time the next pair of hearts should ARRIVE
+    this.lastBeat = 0;          // clock time the latest pair of hearts arrives
     this.last = 0;
     this.lastReadout = 0;
     this.raf = 0;
@@ -118,20 +141,55 @@ export class Beat {
       this.clearHearts();
     }
     this.updateReadout();
+    this.updateBanner();
     this.syncPlayState();
   }
 
   restart() {
     this.clearHearts();
+    this.engine.reset();
     this.clock = 0;
-    this.nextBeat = 1000 / paceAt(0, this.get());   // first stroke arrives after one interval
+    this.lastBeat = 0;
+    this.nextBeat = this.nextArrival(0);   // first stroke arrives after one interval
     this.updateReadout();
+    this.updateBanner();
   }
 
   restartNow() {
     this.reasons.delete('user');
     this.restart();
     this.syncPlayState();
+  }
+
+  // Strokes per second at session time t (seconds), including any running event
+  rateAt(t) {
+    const s = this.get();
+    let r = paceAt(t, s);
+    if (s.eventsOn) r *= this.engine.multAt(t);
+    return Math.min(MAX_RATE, r);
+  }
+
+  // If one stroke arrived at fromMs, when does the next one arrive?
+  // We add up the pace in 50 ms steps until one whole stroke is complete. That way a
+  // pause, or the start of a double-speed event, takes effect exactly on time.
+  nextArrival(fromMs) {
+    const s = this.get();
+    const dt = 0.05;
+    let t = fromMs / 1000;
+    let acc = 0;
+    for (let i = 0; i < 12000; i++) {            // gives up after 10 minutes of silence
+      const mid = t + dt / 2;
+      let rate = paceAt(mid, s);
+      if (s.eventsOn) {
+        this.engine.advanceTo(t + dt, s);        // decide which events happen up to here
+        rate *= this.engine.multAt(mid);
+      }
+      rate = Math.min(MAX_RATE, rate);
+      acc += rate * dt;
+      t += dt;
+      if (acc >= 1) return (t - (acc - 1) / rate) * 1000;
+    }
+    return t * 1000;
   }
 
   // Runs every frame. Releases hearts early enough that they ARRIVE on the beat.
@@ -145,16 +203,51 @@ export class Beat {
     const travel = Math.min(10, Math.max(0.3, Number(s.beatTravel) || 1.2)) * 1000;
     while (this.clock >= this.nextBeat - travel) {
       this.spawn(this.clock - (this.nextBeat - travel), travel);
-      this.nextBeat += 1000 / paceAt(this.nextBeat / 1000, s);
+      this.lastBeat = this.nextBeat;
+      this.nextBeat = this.nextArrival(this.nextBeat);
     }
-    if (now - this.lastReadout > 250) { this.lastReadout = now; this.updateReadout(); }
+    if (now - this.lastReadout > 250) {
+      this.lastReadout = now;
+      this.updateReadout();
+      this.updateBanner();
+    }
   }
 
   updateReadout() {
     const s = this.get();
-    this.readout.textContent = s.beatReadout
-      ? `${fmt(this.clock / 1000)} · ${paceAt(this.clock / 1000, s).toFixed(2)} strokes/s`
-      : '';
+    if (!s.beatReadout) { this.readout.textContent = ''; return; }
+    const t = this.clock / 1000;
+    this.readout.textContent = `${fmt(t)} · ${this.rateAt(t).toFixed(2)} strokes/s`;
+  }
+
+  // The event banner (name and countdown) and the green/red tint on the bar
+  updateBanner() {
+    const s = this.get();
+    let st = null;
+    if (s.eventsOn) {
+      const t = this.clock / 1000;
+      this.engine.advanceTo(t, s);
+      st = this.engine.stateAt(t);
+    }
+    this.root.dataset.cue = st ? st.cue : '';
+    const show = !!st && !!s.eventBanner;
+    this.eventEl.hidden = !show;
+    if (show) {
+      this.eventTitle.textContent = st.title;
+      this.eventSub.textContent = `${st.label} · ${Math.ceil(st.left)}s`;
+      this.eventEl.dataset.cue = st.cue;
+    }
+  }
+
+  // The "trigger now" button. Returns 'off', 'none' or 'ok'.
+  triggerEvent() {
+    const s = this.get();
+    if (!s.beatOn || !s.eventsOn) return 'off';
+    const ev = this.engine.triggerNow(this.clock / 1000, s);
+    if (!ev) return 'none';
+    this.nextBeat = this.nextArrival(Math.max(this.lastBeat, this.clock));   // re-plan the next stroke
+    this.updateBanner();
+    return 'ok';
   }
 
   // One heart from each side, both heading for the middle
@@ -186,7 +279,7 @@ export class Beat {
   // The hearts met: middle heart pulses, faint edge glow, optional vibration
   pulse() {
     const s = this.get();
-    const pace = paceAt(this.clock / 1000, s);
+    const pace = Math.max(0.3, this.rateAt(this.clock / 1000));
     const color = s.beatColor || '#9b27b0';
     this.target.animate([
       { transform: 'translate(-50%, -50%) scale(1.4)', filter: `drop-shadow(0 0 12px ${color})` },
