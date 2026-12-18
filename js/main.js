@@ -10,6 +10,7 @@ import { $, esc, parseList, parseBlacklist, matchesBlacklist, formatTime } from 
 import { DISCOVER_IGNORE_TAGS } from './config.js';
 import { Beat, drawCurve } from './beat.js';
 import { EVENT_DEFS, eventCfg } from './events.js';
+import { initImports, importsAvailable, getLibrary, addFiles, removeItem, clearAll, getPost, storageInfo, requestPersist } from './imports.js';
 
 const src = () => SOURCES[settings.source] || SOURCES.e621;
 
@@ -60,15 +61,22 @@ function buildEventsUI() {
 }
 
 function onCurrentChange(post) {
-  $('info-artist').textContent = post.artists && post.artists.length
-    ? post.artists.slice(0, 2).join(', ') : 'unknown artist';
-  const site = (SOURCES[post.source] || {}).name || post.source;
-  $('info-meta').textContent = `▲ ${post.score ?? 0} · ${String(post.rating).toUpperCase()} · ${site}`
-    + (post.discovered ? ` · ✨ ${post.discoveredVia}` : '');
-  $('btn-open').href = post.postUrl;
+  if (post.local) {                                  // a video you imported yourself
+    $('info-artist').textContent = post.title;
+    $('info-meta').textContent = 'Imported';
+    $('btn-open').hidden = true;                     // there is no web page to open
+  } else {
+    $('info-artist').textContent = post.artists && post.artists.length
+      ? post.artists.slice(0, 2).join(', ') : 'unknown artist';
+    const site = (SOURCES[post.source] || {}).name || post.source;
+    $('info-meta').textContent = `▲ ${post.score ?? 0} · ${String(post.rating).toUpperCase()} · ${site}`
+      + (post.discovered ? ` · ✨ ${post.discoveredVia}` : '');
+    $('btn-open').hidden = false;
+    $('btn-open').href = post.postUrl;
+  }
   updateFavButton(post);
   clearTimeout(histTimer);                           // only count it if you stay 1.5s
-  histTimer = setTimeout(() => addHistory(post), 1500);
+  if (!post.local) histTimer = setTimeout(() => addHistory(post), 1500);
 }
 
 function onProgress(cur, dur) {
@@ -184,6 +192,7 @@ async function addDiscovery(favs, blacklist, gen) {
 
 async function loadMore() {
   if (state.mode !== 'search' || state.loading || state.exhausted) return;
+  if (settings.importMode === 'only') return loadMoreImports();   // just your own videos: no website needed
   if (Date.now() < state.blockedUntil) return;
   state.loading = true;
   const gen = state.gen;
@@ -203,7 +212,8 @@ async function loadMore() {
       const fresh = res.posts.filter((p) => acceptable(p, blacklist));
       fresh.forEach((p) => state.seen.add(postKey(p)));  // never show the same video twice
       if (fresh.length) {
-        const mixed = await addDiscovery(fresh, blacklist, gen);
+        const found = await addDiscovery(fresh, blacklist, gen);
+        const mixed = await mixImports(found);             // your imported videos, if you chose "mix in"
         if (gen !== state.gen) return;
         feed.add(mixed);
         added += mixed.length;
@@ -260,17 +270,22 @@ function playList(label, posts, index) {
 function updateQueryLabel() {
   const sort = (src().sorts.find((s) => s.id === settings.sort) || {}).label || '';
   const min = settings.minScore > 0 ? ` · ${settings.minScore}+` : '';
-  $('query-label').textContent = (settings.query || 'all videos') + ' · ' + sort + min;
+  let label = settings.importMode === 'only' ? 'Imported videos' : (settings.query || 'all videos') + ' · ' + sort + min;
+  if (settings.importMode === 'mix') label += ' + imports';
+  $('query-label').textContent = label;
 }
 
 // ---------------------------------------------------------------- status + toast
-function showStatus(text, { spinner = false, retry = false, edit = false } = {}) {
+let statusEditPanel = 'panel-search';
+function showStatus(text, { spinner = false, retry = false, edit = false, editLabel = 'Edit search', editPanel = 'panel-search' } = {}) {
   $('status').hidden = false;
   document.body.classList.add('empty');
   $('status-text').textContent = text;
   $('status-spinner').hidden = !spinner;
   $('status-retry').hidden = !retry;
   $('status-edit').hidden = !edit;
+  $('status-edit').textContent = editLabel;
+  statusEditPanel = editPanel;
 }
 function hideStatus() { $('status').hidden = true; document.body.classList.remove('empty'); }
 function toast(msg) {
@@ -283,7 +298,7 @@ $('status-retry').addEventListener('click', () => {
   state.blockedUntil = 0;
   if (feed.count() === 0) startSearch(); else loadMore();
 });
-$('status-edit').addEventListener('click', () => openPanel('panel-search'));
+$('status-edit').addEventListener('click', () => openPanel(statusEditPanel));
 
 // ---------------------------------------------------------------- favorites
 function updateFavButton(post) {
@@ -297,12 +312,14 @@ function syncFavorite(post) {
   if (s && s.favorite) s.favorite(post, settings).catch(() => toast('Saved here, but could not save to your site account.'));
 }
 function onDoubleTap(post) {                // double-tap only ever ADDS
+  if (post.local) { toast('Imported videos are already saved in your library'); return; }
   if (addFavorite(post)) syncFavorite(post);
   updateFavButton(post);
 }
 $('btn-fav').addEventListener('click', () => {
   const p = feed.getCurrent();
   if (!p) return;
+  if (p.local) { toast('Imported videos are already saved in your library'); return; }
   if (toggleFavorite(p)) syncFavorite(p);
   updateFavButton(p);
 });
@@ -371,7 +388,7 @@ seek.addEventListener('input', () => {
 });
 
 // ---------------------------------------------------------------- panels
-const PANELS = ['panel-search', 'panel-settings', 'panel-favs', 'panel-history', 'panel-tags'];
+const PANELS = ['panel-search', 'panel-settings', 'panel-favs', 'panel-history', 'panel-tags', 'panel-imports'];
 let openId = null;
 const RENDER = {
   'panel-search': () => { fillSearchForm(); renderPresets(); },
@@ -379,6 +396,7 @@ const RENDER = {
   'panel-favs': renderFavs,
   'panel-history': renderHistory,
   'panel-tags': renderTags,
+  'panel-imports': renderImports,
 };
 function openPanel(id) {
   beat.suspend('panel', true);                         // the beat bar pauses while a panel is open
@@ -411,6 +429,7 @@ function fillSearchForm() {
   $('rate-q').checked = settings.ratings.q;
   $('rate-e').checked = settings.ratings.e;
   $('search-minscore').value = settings.minScore > 0 ? settings.minScore : '';
+  $('search-import').value = settings.importMode;
 }
 function readSearchForm() {
   settings.query = $('search-input').value.trim();
@@ -418,6 +437,7 @@ function readSearchForm() {
   settings.ratings = { s: $('rate-s').checked, q: $('rate-q').checked, e: $('rate-e').checked };
   if (!settings.ratings.s && !settings.ratings.q && !settings.ratings.e) settings.ratings.s = true;
   settings.minScore = Math.max(0, parseInt($('search-minscore').value, 10) || 0);
+  settings.importMode = $('search-import').value;
   saveSettings();
 }
 $('rate-e').addEventListener('change', (e) => {
@@ -486,6 +506,8 @@ bind('set-user', 'username');
 bind('set-key', 'apiKey');
 bind('set-sync', 'syncFavorites', 'checkbox');
 bind('set-proxy', 'proxyUrl');
+bind('set-import-pct', 'importMixPercent', 'number');
+bind('set-import-skip', 'importSkipRule', 'checkbox');
 
 // Beat bar settings
 bind('set-beat-on', 'beatOn', 'checkbox');
@@ -621,6 +643,7 @@ function renderTags() {
   const p = feed.getCurrent();
   const box = $('tags-body');
   if (!p) { box.textContent = 'No video selected.'; return; }
+  if (p.local) { box.textContent = 'Imported videos have no tags.'; return; }
   box.innerHTML = Object.entries(TAG_GROUPS).map(([k, label]) => {
     const tags = (p.tagGroups || {})[k] || [];
     if (!tags.length) return '';
@@ -633,6 +656,128 @@ $('tags-body').addEventListener('click', (e) => {
   if (b) searchForTag(b.dataset.tag);
 });
 
+// ---------------------------------------------------------------- imported videos
+let importBag = [];            // imported videos not shown yet in this round
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmtSize = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB'
+  : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+
+// Takes up to n DIFFERENT imported videos, in random order. When all have been used, it reshuffles.
+async function takeImports(n) {
+  const lib = getLibrary();
+  n = Math.min(n, lib.length);
+  const out = [];
+  for (let guard = 0; out.length < n && guard < n * 4 + 8; guard++) {
+    if (!importBag.length) importBag = shuffle(lib.map((m) => m.id));
+    const id = importBag.pop();
+    if (out.some((p) => p.id === id)) continue;
+    const post = await getPost(id);
+    if (post) out.push(post);
+  }
+  return out;
+}
+
+// "Mix in" mode: spreads imported videos evenly between the site's videos
+async function mixImports(posts) {
+  if (settings.importMode !== 'mix' || !getLibrary().length) return posts;
+  const pct = Math.min(90, Math.max(5, Number(settings.importMixPercent) || 25));
+  const want = Math.max(1, Math.round((posts.length * pct) / (100 - pct)));
+  const imports = await takeImports(want);
+  if (!imports.length) return posts;
+  const every = Math.max(1, Math.round(posts.length / imports.length));
+  const out = [];
+  let k = 0;
+  posts.forEach((p, i) => {
+    out.push(p);
+    if (k < imports.length && (i + 1) % every === 0) out.push(imports[k++]);
+  });
+  return out.concat(imports.slice(k));
+}
+
+// "Only imported" mode: endless, reshuffled each time you have seen them all
+async function loadMoreImports() {
+  if (state.loading) return;
+  const lib = getLibrary();
+  if (!lib.length) {
+    showStatus('You have not imported any videos yet. Add some, then search again.',
+      { edit: true, editLabel: 'Add videos', editPanel: 'panel-imports' });
+    return;
+  }
+  state.loading = true;
+  const gen = state.gen;
+  try {
+    const posts = await takeImports(Math.min(lib.length, 10));
+    if (gen !== state.gen) return;
+    if (posts.length) { feed.add(posts); hideStatus(); }
+    else if (feed.count() === 0) showStatus('Could not open your imported videos.', { retry: true });
+  } finally {
+    if (gen === state.gen) state.loading = false;
+  }
+}
+
+// The "Imported videos" panel
+async function renderImports() {
+  const lib = getLibrary();
+  $('import-list').innerHTML = lib.length
+    ? lib.map((m) => `<div class="import-item"><img src="${esc(m.thumb)}" alt="">` +
+        `<div class="import-meta"><div class="import-name">${esc(m.name)}</div>` +
+        `<div class="muted">${fmtSize(m.size)} · ${m.duration ? formatTime(m.duration) : 'length unknown'}</div></div>` +
+        `<button class="btn" data-del="${esc(m.id)}">Remove</button></div>`).join('')
+    : '<p class="muted">Nothing imported yet.</p>';
+  $('btn-import-clear').hidden = !lib.length;
+  if (!importsAvailable()) {
+    $('import-status').textContent = 'Storing videos is not available in this browser mode (private windows often block it).';
+  }
+  const info = await storageInfo();
+  $('import-storage').textContent = info
+    ? `This site is using ${fmtSize(info.usage)} of about ${fmtSize(info.quota)} available on this device.` : '';
+}
+
+async function importFiles(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  requestPersist();                                  // asks the browser to keep the files safe
+  const res = await addFiles(files, (i, n, name) => {
+    $('import-status').textContent = `Importing ${i} of ${n}: ${name}`;
+  });
+  $('import-status').textContent = res.failed.length
+    ? 'Could not import: ' + res.failed.map((f) => `${f.name} (${f.reason})`).join('; ') : '';
+  toast(res.added ? `Imported ${res.added} video${res.added > 1 ? 's' : ''}` : 'Nothing was imported');
+  if (openId === 'panel-imports') renderImports();
+}
+
+$('btn-open-imports').addEventListener('click', () => openPanel('panel-imports'));
+$('btn-import-pick').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';                               // lets you pick the same file again later
+  await importFiles(files);
+});
+$('import-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-del]');
+  if (!b) return;
+  await removeItem(b.dataset.del);
+  importBag = importBag.filter((id) => id !== b.dataset.del);
+  renderImports();
+});
+$('btn-import-clear').addEventListener('click', async () => {
+  if (!confirm('Remove all imported videos from this device?')) return;
+  await clearAll();
+  importBag = [];
+  renderImports();
+});
+
+// Drag and drop (computer): drop video files anywhere on the page
+const dragHasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+window.addEventListener('dragover', (e) => { if (dragHasFiles(e)) { e.preventDefault(); $('import-drop').classList.add('over'); } });
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('import-drop').classList.remove('over'); });
+window.addEventListener('drop', (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  $('import-drop').classList.remove('over');
+  importFiles(e.dataTransfer.files);
+});
+
 // ---------------------------------------------------------------- go!
 updateAudioUI();
 $('sound-hint').hidden = settings.muted;
@@ -640,7 +785,8 @@ buildEventsUI();
 beat.apply();
 updateBeatUI();
 refreshBeatForm();
-startSearch();
+// Load the list of imported videos first (it is quick), but never wait more than 3 seconds for it
+Promise.race([initImports(), new Promise((r) => setTimeout(r, 3000))]).then(() => startSearch());
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker failed:', err));
