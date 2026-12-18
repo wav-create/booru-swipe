@@ -116,6 +116,13 @@
     </div>
     <label for="search-minscore">Minimum score</label>
     <input id="search-minscore" type="number" inputmode="numeric" min="0" step="1" placeholder="0 = no minimum">
+    <label for="search-import">Imported videos (your own files)</label>
+    <select id="search-import">
+      <option value="off">Off (only videos from the site)</option>
+      <option value="mix">Mix in with the site's videos</option>
+      <option value="only">Only my imported videos</option>
+    </select>
+    <div class="row"><button id="btn-open-imports" class="btn">Add or manage imported videos…</button></div>
     <div class="row">
       <button id="search-go" class="btn primary">Search</button>
       <button id="preset-save" class="btn">Save as preset</button>
@@ -158,6 +165,12 @@
     <textarea id="set-blacklist" spellcheck="false" autocapitalize="off"
       placeholder="One entry per line, e.g.&#10;some_tag&#10;tag_a tag_b"></textarea>
     <p class="muted">One entry per line. Several tags on one line means "hide only posts that have all of them".</p>
+
+    <h3>Imported videos</h3>
+    <p class="muted">Choose Off, Mix in or Only in the Search panel. Add or remove videos with "Add or manage imported videos" there.</p>
+    <label for="set-import-pct">When mixed in: about this % of the feed is your imported videos</label>
+    <input id="set-import-pct" type="number" inputmode="decimal" min="5" max="90" step="5">
+    <label class="check"><input type="checkbox" id="set-import-skip"> Also start long imported videos part-way in (the same rule used for site videos)</label>
 
     <h3>Site</h3>
     <label for="set-source">Source</label>
@@ -235,6 +248,21 @@
       <button id="btn-clear-history" class="btn">Clear history</button>
       <button id="btn-reset" class="btn">Reset settings</button>
     </div>
+  </section>
+
+  <!-- ===== Imported videos panel ===== -->
+  <section id="panel-imports" class="panel" hidden>
+    <div class="panel-head"><h2>Imported videos</h2><button class="btn" data-close>✕</button></div>
+    <p class="muted">Add video files from this device. They are stored inside this browser on this device only, and nothing is uploaded anywhere. On a computer you can also drag video files onto the page.</p>
+    <div id="import-drop" class="dropzone">
+      <p>Drop video files here</p>
+      <button id="btn-import-pick" class="btn primary">Choose videos…</button>
+      <input id="import-file" type="file" accept="video/*" multiple hidden>
+    </div>
+    <p id="import-status" class="muted"></p>
+    <div id="import-list"></div>
+    <p id="import-storage" class="muted"></p>
+    <div class="row"><button id="btn-import-clear" class="btn">Remove all</button></div>
   </section>
 
   <!-- ===== Favorites panel ===== -->
