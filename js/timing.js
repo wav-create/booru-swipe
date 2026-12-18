@@ -40,8 +40,10 @@ export function hasCreditsTag(postTags, creditsText) {
 export function getPlayWindow(duration, post, settings) {
   let start = 0;
   let end = duration;
-  if (duration > RULES.longVideoSeconds) start = duration * RULES.longVideoStartAt;
-  if (settings.creditsRuleOn && hasCreditsTag(allTags(post), settings.creditsTags)) {
+  // Videos you imported yourself start at 0:00, unless you turned the rule on for them in Settings
+  const rulesApply = !post.local || settings.importSkipRule;
+  if (rulesApply && duration > RULES.longVideoSeconds) start = duration * RULES.longVideoStartAt;
+  if (rulesApply && settings.creditsRuleOn && hasCreditsTag(allTags(post), settings.creditsTags)) {
     end = duration * RULES.creditsEndAt;
   }
   if (end - start < 1) { start = 0; end = duration; } // safety net for odd cases
