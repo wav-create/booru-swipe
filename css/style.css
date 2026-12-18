@@ -234,3 +234,12 @@ body.ui-hidden .beat[data-pos="bottom"] .beat-bar { bottom: calc(var(--sb) + var
 .beat-event-sub { font-size: 13px; opacity: .92; }
 .beat-event[data-cue="green"] { border-color: #3ddc6b; background: #0a3a1acc; }
 .beat-event[data-cue="red"] { border-color: #ff4d4d; background: #4a0a0acc; }
+
+/* ---------- Imported videos ---------- */
+.dropzone { border: 2px dashed var(--line); border-radius: 14px; padding: 18px; text-align: center; margin: 12px 0; }
+.dropzone p { margin: 0 0 10px; color: var(--muted); }
+.dropzone.over { border-color: var(--accent); background: #ff4d6d14; }
+.import-item { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.import-item img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--card); flex: none; }
+.import-meta { flex: 1; min-width: 0; }
+.import-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
