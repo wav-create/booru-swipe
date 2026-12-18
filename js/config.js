@@ -50,6 +50,11 @@ export const DEFAULT_SETTINGS = {
   eventBanner: true,      // show the event's name and countdown on screen
   eventMessages: '',      // your own lines for the "Custom instruction" event, one per line
   events: {},             // each event's on/off and settings (filled in as you change them)
+
+  // ----- Imported videos (your own files) -----
+  importMode: 'off',      // 'off', 'mix' (in with the site's videos) or 'only' (just your imports)
+  importMixPercent: 25,   // when mixed in: about this % of the feed is your imported videos
+  importSkipRule: false,  // also start long imported videos part-way in (the 15% rule)
 };
 
 // Tags too common to say anything about your taste. Edit this list freely.
