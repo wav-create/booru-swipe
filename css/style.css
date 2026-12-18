@@ -243,3 +243,6 @@ body.ui-hidden .beat[data-pos="bottom"] .beat-bar { bottom: calc(var(--sb) + var
 .import-item img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--card); flex: none; }
 .import-meta { flex: 1; min-width: 0; }
 .import-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Folder badge on imported videos in the Favorites grid */
+.grid-item .badge { position: absolute; left: 4px; top: 4px; font-size: 14px; line-height: 1; padding: 3px 6px; border-radius: 8px; background: #000a; pointer-events: none; }
