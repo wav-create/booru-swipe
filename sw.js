@@ -1,12 +1,12 @@
 // Service worker: makes the app installable and lets the app SHELL open offline.
 // It only touches files from your own site. Videos and API calls are never cached.
 // If you change any app file and the phone still shows the old one, bump the number below.
-const CACHE = 'booruswipe-v4';
+const CACHE = 'booruswipe-v5';
 
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/main.js', './js/feed.js', './js/timing.js', './js/config.js', './js/storage.js',
-  './js/http.js', './js/util.js', './js/beat.js', './js/events.js',
+  './js/http.js', './js/util.js', './js/beat.js', './js/events.js', './js/imports.js',
   './js/sources/index.js', './js/sources/e621.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png',
 ];
